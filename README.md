@@ -12,7 +12,7 @@
   <sup>1</sup>&nbsp;Wuhan University &emsp;
   <sup>2</sup>&nbsp;The Chinese University of Hong Kong &emsp;
   <sup>3</sup>&nbsp;Hong Kong Embodied AI Lab &emsp;
-  <sup>4</sup>&nbsp;NIO &emsp;
+  <sup>4</sup>&nbsp;Beihang University &emsp;
   <sup>5</sup>&nbsp;University of Hong Kong &emsp;
   <sup>6</sup>&nbsp;Nanjing University
 </p>
