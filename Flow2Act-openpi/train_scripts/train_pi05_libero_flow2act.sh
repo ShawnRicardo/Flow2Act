@@ -5,7 +5,6 @@ umask 000
 REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${REPO_ROOT}"
 
-STAGE=${STAGE:-motion3d}
 ACTION_HORIZON=${ACTION_HORIZON:-30}
 FUTURE_HORIZON=${FUTURE_HORIZON:-30}
 EXECUTE_HORIZON=${EXECUTE_HORIZON:-10}
@@ -41,7 +40,7 @@ TEACHER_PATH=${TEACHER_PATH:-checkpoints/da3_flow2act/da3_giant_flow2act.safeten
 # An existing shared native-UV cache can be passed directly; training never exports labels.
 MOTION_CACHE=${MOTION_CACHE:-data/libero4mix_motion3d_flow2act}
 NORM_STATS=${NORM_STATS:-assets/libero4mix_H${ACTION_HORIZON}_flow2act}
-OUTPUT_DIR=${OUTPUT_DIR:-outputs_flow2act/pi05/libero4mix/${STAGE}_mem${MEMORY_LENGTH}_HA${ACTION_HORIZON}_HF${FUTURE_HORIZON}_M${EXECUTE_HORIZON}_gpu${NUM_GPUS}_fsdp${FSDP_DEVICES}_GBS${GLOBAL_BATCH_SIZE}_GA${GA}_lr${LR}-${FINAL_LR}_wu${WARMUP_STEPS}-${WARMUP_LR}_ema${EMA_DECAY}_steps${MAX_STEPS}_save${SAVE_INTERVAL}_seed${SEED}_taps${STUDENT_TAPS//,/-}_w${STATIC_WEIGHT}-${MOTION2D_WEIGHT}-${MOTION3D_WEIGHT}}
+OUTPUT_DIR=${OUTPUT_DIR:-outputs_flow2act/pi05/libero4mix/motion3d_mem${MEMORY_LENGTH}_HA${ACTION_HORIZON}_HF${FUTURE_HORIZON}_M${EXECUTE_HORIZON}_gpu${NUM_GPUS}_fsdp${FSDP_DEVICES}_GBS${GLOBAL_BATCH_SIZE}_GA${GA}_lr${LR}-${FINAL_LR}_wu${WARMUP_STEPS}-${WARMUP_LR}_ema${EMA_DECAY}_steps${MAX_STEPS}_save${SAVE_INTERVAL}_seed${SEED}_taps${STUDENT_TAPS//,/-}_w${STATIC_WEIGHT}-${MOTION2D_WEIGHT}-${MOTION3D_WEIGHT}}
 
 export PYTHONPATH="${REPO_ROOT}/src:${REPO_ROOT}/packages/openpi-client/src${PYTHONPATH:+:${PYTHONPATH}}"
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 WANDB_MODE=disabled
@@ -56,7 +55,7 @@ if (( NUM_GPUS < 1 || GA < 1 || GLOBAL_BATCH_SIZE % (NUM_GPUS * GA) != 0 )); the
     exit 2
 fi
 printf 'JAX single host, one process; CUDA_VISIBLE_DEVICES=%s; GPUs=%s FSDP=%s\n' "${CUDA_VISIBLE_DEVICES}" "${NUM_GPUS}" "${FSDP_DEVICES}"
-printf 'STAGE=%s GBS=%s GA=%s microbatch/device=%s HA=%s HF=%s execute=%s memory=%s\n' "${STAGE}" "${GLOBAL_BATCH_SIZE}" "${GA}" "$((GLOBAL_BATCH_SIZE / NUM_GPUS / GA))" "${ACTION_HORIZON}" "${FUTURE_HORIZON}" "${EXECUTE_HORIZON}" "${MEMORY_LENGTH}"
+printf 'Flow2Act GBS=%s GA=%s microbatch/device=%s HA=%s HF=%s execute=%s memory=%s\n' "${GLOBAL_BATCH_SIZE}" "${GA}" "$((GLOBAL_BATCH_SIZE / NUM_GPUS / GA))" "${ACTION_HORIZON}" "${FUTURE_HORIZON}" "${EXECUTE_HORIZON}" "${MEMORY_LENGTH}"
 printf 'OUTPUT_DIR=%s\n' "${OUTPUT_DIR}"
 
 if [[ -d ${OUTPUT_DIR} && -n $(find -P "${OUTPUT_DIR}" -mindepth 1 -maxdepth 1 -print -quit) ]]; then
@@ -68,7 +67,7 @@ chmod 0777 -- "${OUTPUT_DIR}"
 trap 'status=$?; trap - EXIT; if find -P "${OUTPUT_DIR}" -xdev \( -type d -o -type f \) -exec chmod 0777 -- {} +; then :; elif (( status == 0 )); then status=1; fi; exit "${status}"' EXIT
 
 args=(
-    --stage "${STAGE}" --action-horizon "${ACTION_HORIZON}" --future-horizon "${FUTURE_HORIZON}"
+    --action-horizon "${ACTION_HORIZON}" --future-horizon "${FUTURE_HORIZON}"
     --execute-horizon "${EXECUTE_HORIZON}" --memory-length "${MEMORY_LENGTH}"
     --num-gpus "${NUM_GPUS}" --fsdp-devices "${FSDP_DEVICES}" --global-batch-size "${GLOBAL_BATCH_SIZE}" --ga "${GA}"
     --max-steps "${MAX_STEPS}" --save-interval "${SAVE_INTERVAL}" --lr "${LR}" --final-lr "${FINAL_LR}"

@@ -32,7 +32,6 @@ from openpi.models.model import restore_params
 
 def main_flow2act():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stage", choices=("baseline", "static", "motion2d", "motion3d"), default="motion3d")
     parser.add_argument("--memory-length", type=int, default=Flow2ActConfig().memory_length)
     parser.add_argument("--output-dir", required=True)
     args = parser.parse_args()
@@ -44,7 +43,7 @@ def main_flow2act():
     output.chmod(0o777)
     cfg = dataclasses.replace(
         Flow2ActConfig(),
-        stage=args.stage,
+        stage="motion3d",
         workers=0,
         augment=False,
         memory_length=args.memory_length,

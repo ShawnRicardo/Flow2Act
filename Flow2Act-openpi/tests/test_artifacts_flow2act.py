@@ -79,3 +79,30 @@ def test_import_rejects_step_and_missing_configuration_flow2act(tmp_path, archiv
     configuration.write_text(json.dumps(values))
     with pytest.raises(ValueError, match="scientific configuration"):
         artifacts_flow2act.import_checkpoint_flow2act(source, tmp_path / "checkpoint-40000")
+
+
+def test_portable_checkpoint_bundles_tokenizer_and_only_ema_flow2act(
+    tmp_path, archived_checkpoint_flow2act, monkeypatch
+):
+    source, expected, content = archived_checkpoint_flow2act
+    tokenizer = tmp_path / "tokenizer.model"
+    tokenizer.write_bytes(b"local tokenizer contents")
+    destination = tmp_path / "checkpoint"
+    artifacts_flow2act.import_checkpoint_flow2act(source, destination, tokenizer_path=tokenizer)
+    values = json.loads((destination / "config_flow2act.json").read_text())
+    assert values["memory_length"] == 1
+    assert values["tokenizer_path"] == "paligemma_tokenizer.model"
+    assert not any(key in values for key in ("max_steps", "save_interval", "warmup_steps", "base_params", "teacher_path"))
+    assert (destination / "paligemma_tokenizer.model").read_bytes() == tokenizer.read_bytes()
+    assert (destination / "norm_stats.json").read_text() == content
+    relocated = tmp_path / "relocated/checkpoint"
+    relocated.parent.mkdir()
+    destination.rename(relocated)
+    monkeypatch.setattr(policy_flow2act, "Flow2ActPi05", TinyPolicyFlow2Act)
+    model, cfg, _ = policy_flow2act.load_ema_flow2act(relocated)
+    assert cfg.tokenizer_path == str(relocated / "paligemma_tokenizer.model")
+    for actual, previous in zip(nnx.state(model).flat_state().items(), expected.flat_state().items(), strict=True):
+        assert actual[0] == previous[0]
+        np.testing.assert_array_equal(actual[1].value, previous[1].value)
+    with ocp.PyTreeCheckpointer() as checkpointer:
+        assert set(checkpointer.metadata(relocated / "state").tree) == {"ema"}

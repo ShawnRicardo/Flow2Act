@@ -34,6 +34,12 @@ import mibot.models.VLA.flow2act
 warnings.filterwarnings("ignore")
 
 
+def configure_training_flow2act(cfg):
+    """Use the fixed Flow2Act objective for both policy and dataset construction."""
+    OmegaConf.update(cfg, "model.params.model.stage", "motion3d", force_add=True)
+    OmegaConf.update(cfg, "data.params.train_datasets.stage", "motion3d", force_add=True)
+
+
 def prepare(cfg: Dict[str, Any]) -> Tuple[Config, LightningDataModule, LightningModule, List[Any]]:
     """Prepare the training environment: resolve config, build modules and trainer.
 
@@ -50,6 +56,7 @@ def prepare(cfg: Dict[str, Any]) -> Tuple[Config, LightningDataModule, Lightning
         Tuple of (resolved_config, datamodule, model, logger_list).
     """
     ######################### Process config ###########################
+    configure_training_flow2act(cfg)
     # Main policy training exports scalar losses only. Dense depth images belong
     # to the separate frozen-policy probe; no feature/motion image callback runs.
     cfg.model.params.visualization.every_n_steps = 0

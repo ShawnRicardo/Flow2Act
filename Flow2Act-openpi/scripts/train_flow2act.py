@@ -21,6 +21,8 @@ def arguments_flow2act():
     parser = argparse.ArgumentParser(description=__doc__)
     default = Flow2ActConfig()
     for field in dataclasses.fields(default):
+        if field.name == "stage":
+            continue
         value = getattr(default, field.name)
         flag = "--" + field.name.replace("_", "-")
         if isinstance(value, bool):
@@ -30,10 +32,12 @@ def arguments_flow2act():
         else:
             parser.add_argument(flag, type=type(value), default=value)
     args = parser.parse_args()
-    return Flow2ActConfig(**vars(args))
+    return Flow2ActConfig(stage="motion3d", **vars(args))
 
 
 def main_flow2act(cfg):
+    if cfg.stage != "motion3d":
+        raise ValueError("Flow2Act training uses motion3d")
     cfg.validate()
     os.umask(0)
     for key in ("WORLD_SIZE", "NNODES", "SLURM_NNODES", "MLP_WORKER_NUM", "JAX_PROCESS_COUNT"):
@@ -78,8 +82,7 @@ def main_flow2act(cfg):
     replicated = jax.sharding.NamedSharding(mesh, jax.sharding.PartitionSpec())
     dataset = Flow2ActDataset(cfg, windows=windows)
     logging.info(
-        "stage=%s devices=%d fsdp=%d effective GBS=%d GA=%d micro/device=%d windows=%s",
-        cfg.stage,
+        "Flow2Act devices=%d fsdp=%d effective GBS=%d GA=%d micro/device=%d windows=%s",
         cfg.num_gpus,
         cfg.fsdp_devices,
         cfg.global_batch_size,

@@ -4,6 +4,7 @@
 import argparse
 import logging
 from pathlib import Path
+import re
 import time
 
 import jax
@@ -44,7 +45,11 @@ def main_flow2act():
     policy.rng = jax.random.key(args.seed)
     metadata = {
         **policy.metadata,
-        "checkpoint_global_step": int(args.checkpoint.name.split("-")[1]),
+        "checkpoint_global_step": (
+            int(args.checkpoint.name.split("-")[1])
+            if re.fullmatch(r"checkpoint-[1-9][0-9]*", args.checkpoint.name)
+            else None
+        ),
         "weights": "ema",
         "num_denoise_steps": args.num_steps,
         "evaluation_seed": args.seed,

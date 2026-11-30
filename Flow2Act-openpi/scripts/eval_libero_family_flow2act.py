@@ -8,6 +8,7 @@ from datetime import datetime
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import socket
 import subprocess
@@ -154,7 +155,9 @@ def run_flow2act(args):
             probe.bind(("127.0.0.1", args.base_port + gpu))
     configuration = {
         "checkpoint": str(checkpoint),
-        "checkpoint_global_step": int(checkpoint.name.split("-")[1]),
+        "checkpoint_global_step": (
+            int(checkpoint.name.split("-")[1]) if re.fullmatch(r"checkpoint-[1-9][0-9]*", checkpoint.name) else None
+        ),
         "policy": "pi05 JAX Flow2Act EMA",
         "weights": "ema",
         "seed": 7,

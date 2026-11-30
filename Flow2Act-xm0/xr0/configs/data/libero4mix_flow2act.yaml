@@ -25,5 +25,4 @@ data:
       memory_length: ${model.params.model.memory_length}
       execute_horizon: ${model.params.model.execute_horizon}
       motion_cache_root: ../checkpoints/cache/libero4mix_motion3d_flow2act
-      stage: ${model.params.model.stage}
       future_horizon: ${model.params.model.future_horizon}

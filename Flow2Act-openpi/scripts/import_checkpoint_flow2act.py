@@ -15,10 +15,10 @@ def main_flow2act():
     parser.add_argument("--tokenizer-path", type=Path)
     args = parser.parse_args()
     os.umask(0)
-    cfg, step = import_checkpoint_flow2act(
+    cfg, _ = import_checkpoint_flow2act(
         args.source, args.output, config_path=args.config, tokenizer_path=args.tokenizer_path
     )
-    print(f"Imported EMA update={step}, stage={cfg.stage}, memory_length={cfg.memory_length}: {args.output}")
+    print(f"Imported EMA inference policy, memory_length={cfg.memory_length}: {args.output}")
     print(
         "Tensor values and norm stats are unchanged. This EMA-only checkpoint supports inference."
     )

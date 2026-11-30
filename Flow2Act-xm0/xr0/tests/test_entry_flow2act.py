@@ -149,7 +149,7 @@ sys.exit(int(os.environ.get("FAKE_EXIT_CODE", "0")))
         output = Path(values["trainer.output_dir"])
         self.assertIn("motion3d-L1-ha30-hf30-m10-8gpu-gbs256-ga1", output.name)
         self.assertIn("lr1e-4-min5e-7-wlr5e-7-wu2000-steps30000-s42-fr4", output.name)
-        self.assertEqual(values["model.params.model.stage"], "motion3d")
+        self.assertNotIn("model.params.model.stage", values)
         self.assertIn("-geo0.02-m2d1.0-m3d0.1", output.name)
         self.assertEqual(values["data.params.train_datasets.batch_size"], 32)
         self.assertEqual(values["model.params.expected_world_size"], 8)
@@ -183,9 +183,8 @@ sys.exit(int(os.environ.get("FAKE_EXIT_CODE", "0")))
 
     def test_recipe_changes_and_tag_change_default_directory(self):
         names = set()
-        recipes = [dict(STAGE="static"), dict(STAGE="motion2d", NPROC_PER_NODE="4", GRAD_ACCUM="4"),
-                   dict(STAGE="motion3d"), dict(STAGE="motion3d", MEMORY_LENGTH="3"),
-                   dict(STAGE="static", LR="2e-4"), dict(STAGE="static", EXP_NAME="repeatA")]
+        recipes = [dict(), dict(NPROC_PER_NODE="4", GRAD_ACCUM="4"),
+                   dict(MEMORY_LENGTH="3"), dict(LR="2e-4"), dict(EXP_NAME="repeatA")]
         for recipe in recipes:
             result, values = self.launch(recipe)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -193,10 +192,10 @@ sys.exit(int(os.environ.get("FAKE_EXIT_CODE", "0")))
             self.assertNotIn(output.name, names)
             self.assertLessEqual(len(output.name.encode()), 255)
             names.add(output.name)
-            if recipe["STAGE"] == "motion2d":
+            if recipe.get("NPROC_PER_NODE") == "4":
                 self.assertIn("-4gpu-gbs256-ga4-", output.name)
                 self.assertIn("-geo0.02-m2d1.0", output.name)
-                self.assertNotIn("-m3d", output.name)
+                self.assertIn("-m3d0.1", output.name)
                 self.assertEqual(values["data.params.train_datasets.batch_size"], 16)
 
     def test_existing_nonempty_directory_rejected_without_modification(self):
@@ -240,10 +239,37 @@ sys.exit(int(os.environ.get("FAKE_EXIT_CODE", "0")))
         self.assertEqual(values["model.params.expected_world_size"], 8)
         self.assertEqual(bootstrap.read_text(), bootstrap_text)
 
+    def test_python_fixes_model_and_dataset_objective(self):
+        import ast
+        from omegaconf import OmegaConf
+
+        source = (REPO / "xr0/tools/train_flow2act.py").read_text()
+        tree = ast.parse(source)
+        configure = next(node for node in tree.body
+                         if isinstance(node, ast.FunctionDef) and node.name == "configure_training_flow2act")
+        namespace = {"OmegaConf": OmegaConf}
+        exec(compile(ast.Module(body=[configure], type_ignores=[]), str(REPO / "xr0/tools/train_flow2act.py"), "exec"), namespace)
+        for objective in (None, "baseline", "motion2d"):
+            cfg = OmegaConf.create({"model": {"params": {"model": {}}},
+                                    "data": {"params": {"train_datasets": {}}}})
+            if objective is not None:
+                cfg.model.params.model.stage = objective
+                cfg.data.params.train_datasets.stage = objective
+            OmegaConf.set_struct(cfg, True)
+            namespace["configure_training_flow2act"](cfg)
+            assert cfg.model.params.model.stage == "motion3d"
+            assert cfg.data.params.train_datasets.stage == "motion3d"
+
+    def test_old_environment_value_cannot_select_an_objective(self):
+        result, values = self.launch(dict(STAGE="baseline"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("motion3d-L1-", Path(values["trainer.output_dir"]).name)
+        self.assertNotIn("model.params.model.stage", values)
+
     def test_conflicting_hydra_recipe_override_rejected_before_output(self):
         result, _ = self.launch(arguments=("model.params.model.stage=motion2d",))
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn("environment variable", result.stderr)
+        self.assertIn("fixed configuration", result.stderr)
         self.assertFalse((self.root / "output").exists())
 
 

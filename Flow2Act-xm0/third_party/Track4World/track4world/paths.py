@@ -18,7 +18,7 @@ def require_local_path(path: Path) -> Path:
     if not path.exists():
         raise FileNotFoundError(
             f"Missing local Track4World dependency: {path}. "
-            f"See {TRACK4WORLD_ROOT / 'WEIGHTS.md'}."
+            "Download weights from https://huggingface.co/TencentARC/Track4World."
         )
     return path
 

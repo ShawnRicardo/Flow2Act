@@ -6,7 +6,7 @@
 Use `Flow2Act-openpi/` as the root directory for all steps below.
 
 ```bash
-cd ./Flow2Act-openpi  # If your terminal is currently in the parent directory
+cd ./Flow2Act-openpi
 ```
 
 ## 1. Environmental Setup
@@ -22,13 +22,9 @@ GIT_LFS_SKIP_SMUDGE=1 uv sync --frozen
 export PYTHONPATH="$PWD/src:$PWD/packages/openpi-client/src"
 ```
 
-Policy training, online DA3 feature extraction, and inference run in JAX.
-
 ### 1.2 Preprocessing Environment
 
-Motion cache export uses a separate PyTorch environment for Track4World. If you
-already have compatible extracted DA3 weights and a motion cache, skip this
-environment and follow section 2.3.
+Use a separate PyTorch environment to prepare the DA3 weights and motion cache.
 
 ```bash
 conda create -n flow2act-preprocess python=3.11 -y
@@ -43,7 +39,6 @@ conda run -n flow2act-preprocess pip install -r requirements/preprocess_flow2act
 
 Prepare the four LIBERO datasets in LeRobot v2.1 format from
 [IPEC-COMMUNITY's LIBERO collection](https://huggingface.co/collections/IPEC-COMMUNITY/libero-benchmark-dataset).
-Existing dataset directories can be reused through `DATA_ROOT`.
 Prepare the official **JAX Orbax π0.5 base parameters** and PaliGemma tokenizer from
 [OpenPI](https://github.com/Physical-Intelligence/openpi).
 
@@ -81,22 +76,6 @@ conda run --no-capture-output -n flow2act-preprocess bash preprocess/export_moti
 
 This creates `checkpoints/da3_flow2act/da3_giant_flow2act.safetensors` and
 `data/libero4mix_motion3d_flow2act/`, including 2D/3D targets and validity masks.
-See the [resource guide](docs/RESOURCES_flow2act.md) for resource formats and preparation details.
-
-### 2.3 Reuse Existing Resources (Optional)
-
-To use existing compatible resources, set their paths before training:
-
-```bash
-export DATA_ROOT="/path/to/existing/libero_lerobot"
-export MOTION_CACHE="/path/to/existing/motion-cache"
-export TEACHER_PATH="/path/to/existing/da3-giant.safetensors"
-JAX_PLATFORMS=cpu .venv/bin/python scripts/check_motion_cache_flow2act.py \
-  --cache "$MOTION_CACHE" --data-root "$DATA_ROOT"
-```
-
-The cache must cover the training dataset and provide at least 30 future steps
-with 3D labels for the default configuration. See the resource guide for compatibility requirements.
 
 ## 3. Training
 
@@ -109,18 +88,49 @@ bash train_scripts/train_pi05_libero_flow2act.sh
 
 ## 4. Inference and Evaluation
 
-Use a checkpoint trained with this project directly for inference and evaluation.
-Inference loads the EMA policy, normalization statistics, and local tokenizer;
-DA3 weights and motion caches are only needed during training. To import an
-existing local JAX policy, follow the [checkpoint guide](docs/CHECKPOINTS_flow2act.md).
+### 4.1 Policy Inference
 
-Install the separate LIBERO and LIBERO-Plus environments and assets using the
-[evaluation guide](docs/EVALUATION_flow2act.md), then evaluate all four suites on
-eight GPUs: **2,000 LIBERO + 10,030 LIBERO-Plus episodes**.
+Download the released checkpoint (`openpi/`) from [Hugging Face](https://huggingface.co/ShawnRicardo/Flow2Act-HF/tree/main/openpi) or [ModelScope](https://modelscope.cn/models/ShawnRicardo/Flow2Act-MS/files). Keep the full directory, including its tokenizer and normalization statistics:
 
 ```bash
-CHECKPOINT="outputs_flow2act/pi05/libero4mix/<run>/checkpoints/checkpoint-30000"
-EVAL_OUTPUT="results/eval/Flow2Act/pi05/checkpoint-30000-libero-family-seed7-8gpu"
+CHECKPOINT="/path/to/openpi"
+.venv/bin/python scripts/serve_policy_flow2act.py \
+  --checkpoint "$CHECKPOINT" --port 8000
+```
+
+### 4.2 Simulator Setup
+
+Install [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO) and [LIBERO-Plus](https://github.com/sylvestf/LIBERO-plus) in separate environments:
+
+```bash
+sudo apt-get install -y unzip libegl1 libgl1 libglvnd0 libmagickwand-dev
+
+git clone https://github.com/Lifelong-Robot-Learning/LIBERO.git third_party/libero
+git -C third_party/libero checkout f78abd68ee283de9f9be3c8f7e2a9ad60246e95c
+conda create -n flow2act-libero python=3.10 -y
+conda run -n flow2act-libero pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+conda run -n flow2act-libero pip install -r requirements/eval_flow2act.txt
+conda run -n flow2act-libero pip install -e third_party/libero --no-deps
+conda run -n flow2act-libero pip install -e packages/openpi-client
+
+git clone https://github.com/sylvestf/LIBERO-plus.git third_party/LIBERO-plus
+git -C third_party/LIBERO-plus checkout 4976dc30028e805ff8094b55501d532c48fec182
+conda create -n flow2act-plus python=3.10 -y
+conda run -n flow2act-plus pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+conda run -n flow2act-plus pip install -r requirements/eval_flow2act.txt
+conda run -n flow2act-plus pip install -e third_party/LIBERO-plus --no-deps
+conda run -n flow2act-plus pip install -e packages/openpi-client
+```
+
+Prepare scene assets using the official benchmark instructions; LIBERO-Plus assets are available at [Sylvest/LIBERO-plus](https://huggingface.co/datasets/Sylvest/LIBERO-plus/tree/main).
+
+### 4.3 Evaluation
+
+Evaluate all four suites on eight GPUs, using a new output directory:
+
+```bash
+CHECKPOINT="/path/to/openpi"
+EVAL_OUTPUT="results/eval/Flow2Act/openpi"
 SIM_ENV_ROOT="$(conda info --base)/envs"
 mkdir -p "$EVAL_OUTPUT"
 set -o pipefail
@@ -131,7 +141,3 @@ set -o pipefail
   --libero-root third_party/libero --plus-root third_party/LIBERO-plus \
   2>&1 | tee -a "$EVAL_OUTPUT/log.log"
 ```
-
-See the [evaluation guide](docs/EVALUATION_flow2act.md) for standalone policy serving
-and result files, [experiment details](docs/FLOW2ACT.md) for model and training
-settings, and [third-party notices](THIRD_PARTY_NOTICES.md) for attribution.

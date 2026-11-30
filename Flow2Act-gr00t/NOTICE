@@ -1,0 +1,11 @@
+# Third-party notices
+
+- `gr00t/`, environment metadata, deployment utilities and upstream data guides are derived from NVIDIA Isaac GR00T. The Apache-2.0 license and original copyright headers are retained.
+- `gr00t_flow2act/` adapts the native GR00T training and policy interfaces, with auxiliary loss, readout, memory and motion-cache components adapted from the Xiaomi-Robotics-0 experiments. Original source attribution is retained.
+- `gr00t_flow2act/da3/` contains Depth Anything 3 backbone components with their ByteDance and Meta copyright and Apache-2.0 notices retained. Motion supervision uses Track4World-derived precomputed resources.
+- `gr00t_flow2act/libero_plus_env_recovery.py` is copied from the companion OpenPI implementation to make evaluation self-contained.
+- Bundled TorchCodec and FlashAttention wheels under `scripts/deployment/` are upstream runtime dependencies, retain their embedded license metadata, and are distinct from model weights.
+
+Pretrained model weights and datasets are supplied separately and remain subject to their respective terms.
+
+- `preprocess/` and the bundled `third_party/Track4World/` subset reuse the companion Flow2Act preparation pipeline. Original Track4World and bundled dependency notices are retained.

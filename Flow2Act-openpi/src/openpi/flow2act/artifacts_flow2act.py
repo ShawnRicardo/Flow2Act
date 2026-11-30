@@ -4,6 +4,7 @@ import dataclasses
 import json
 from pathlib import Path
 import re
+import shutil
 
 import flax.nnx as nnx
 from flax.traverse_util import flatten_dict
@@ -97,6 +98,12 @@ def import_checkpoint_flow2act(source, output, *, config_path=None, tokenizer_pa
     if not commit.get("commit_timestamp_nsecs"):
         raise ValueError("Source checkpoint is not committed")
     cfg = import_config_flow2act(source, config_path, tokenizer_path)
+    portable = output.name == "checkpoint"
+    tokenizer_source = Path(cfg.tokenizer_path).resolve()
+    if portable:
+        if not tokenizer_source.is_file():
+            raise FileNotFoundError("Provide --tokenizer-path to bundle the local tokenizer")
+        cfg = dataclasses.replace(cfg, tokenizer_path="paligemma_tokenizer.model")
     norm_content = (source / "norm_stats.json").read_text()
     validate_import_stats_flow2act(norm_content, cfg)
     expected = parameter_shape_flow2act(cfg)
@@ -125,17 +132,28 @@ def import_checkpoint_flow2act(source, output, *, config_path=None, tokenizer_pa
         params["Flow2Act"] = params.pop(source_root)
     validate_parameters_flow2act(params, expected)
     step = int(restored["step"])
-    if step < 1 or output.name != f"checkpoint-{step}":
-        raise ValueError(f"Output checkpoint name must match its saved update: checkpoint-{step}")
-    if re.fullmatch(r"checkpoint-[1-9][0-9]*", source.name) and source.name != output.name:
+    if step < 1 or output.name not in ("checkpoint", f"checkpoint-{step}"):
+        raise ValueError(f"Output must be checkpoint or match its saved update: checkpoint-{step}")
+    if re.fullmatch(r"checkpoint-[1-9][0-9]*", source.name) and source.name != f"checkpoint-{step}":
         raise ValueError("Source checkpoint directory and saved optimizer-update number differ")
     temporary = output.with_name(output.name + "_flow2act.tmp")
     if temporary.exists():
         raise FileExistsError(f"Existing incomplete import is preserved: {temporary}")
     temporary.mkdir(parents=True, mode=0o777)
+    state = {"ema": params} if portable else {"ema": params, "step": restored["step"]}
     with ocp.PyTreeCheckpointer() as checkpointer:
-        checkpointer.save(temporary / "state", args=ocp.args.PyTreeSave({"ema": params, "step": restored["step"]}))
-    (temporary / "config_flow2act.json").write_text(json.dumps(dataclasses.asdict(cfg), indent=2) + "\n")
+        checkpointer.save(temporary / "state", args=ocp.args.PyTreeSave(state))
+    configuration = dataclasses.asdict(cfg)
+    if portable:
+        fields = (
+            "stage", "action_horizon", "future_horizon", "execute_horizon", "memory_length",
+            "seed", "student_taps", "readout_chunk", "tokenizer_path",
+            "static_weight", "motion2d_weight", "motion3d_weight", "motion_beta2d",
+            "motion_beta3d", "moving_threshold",
+        )
+        configuration = {key: configuration[key] for key in fields}
+        shutil.copyfile(tokenizer_source, temporary / cfg.tokenizer_path)
+    (temporary / "config_flow2act.json").write_text(json.dumps(configuration, indent=2) + "\n")
     (temporary / "norm_stats.json").write_text(norm_content)
     temporary.rename(output)
     output.chmod(0o777)

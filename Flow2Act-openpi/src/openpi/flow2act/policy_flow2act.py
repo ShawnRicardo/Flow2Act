@@ -2,6 +2,7 @@
 """EMA deployment and episode-scoped decision memory; no Teacher or motion cache."""
 
 from collections import deque
+import dataclasses
 import json
 from pathlib import Path
 
@@ -63,6 +64,9 @@ def load_ema_flow2act(checkpoint, *, use_ema=True):
     values.pop("resume_checkpoint", None)  # Ignore obsolete training metadata.
     cfg = Flow2ActConfig(**values)
     cfg.validate()
+    tokenizer = Path(cfg.tokenizer_path)
+    if not tokenizer.is_absolute() and (path / tokenizer).is_file():
+        cfg = dataclasses.replace(cfg, tokenizer_path=str((path / tokenizer).resolve()))
     shape_module = nnx.eval_shape(lambda: Flow2ActPi05(cfg, nnx.Rngs(0)))
     graphdef, shape = nnx.split(shape_module)
     which = "ema" if use_ema else "params"

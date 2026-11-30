@@ -7,7 +7,6 @@ umask 000
 REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_PATH="${ENV_PATH:-${CONDA_PREFIX:-}}"
 if [[ -n "${ENV_PATH}" ]]; then export PATH="${ENV_PATH}/bin:${PATH}"; fi
-STAGE="${STAGE:-motion3d}"
 MEMORY_LENGTH="${MEMORY_LENGTH:-1}"
 ACTION_LENGTH="${ACTION_LENGTH:-30}"
 FUTURE_HORIZON="${FUTURE_HORIZON:-30}"
@@ -47,23 +46,17 @@ NODE_RANK="${NODE_RANK:-${MLP_ROLE_INDEX:-}}"
 MASTER_ADDR="${MASTER_ADDR:-${MLP_WORKER_0_HOST:-}}"
 MASTER_PORT="${MASTER_PORT:-${MLP_WORKER_0_PORT:-29500}}"
 if [[ "${NNODES}" == 1 ]]; then NODE_RANK="${NODE_RANK:-0}"; MASTER_ADDR="${MASTER_ADDR:-127.0.0.1}"; fi
-[[ "${STAGE}" == baseline || "${STAGE}" == static || "${STAGE}" == motion2d || "${STAGE}" == motion3d ]] || { echo "STAGE must be baseline/static/motion2d/motion3d" >&2; exit 2; }
 for name in MEMORY_LENGTH GLOBAL_BATCH_SIZE GRAD_ACCUM NNODES NPROC_PER_NODE ACTION_LENGTH FUTURE_HORIZON EXECUTE_HORIZON MAX_STEPS SAVE_INTERVAL TRAINING_REPEAT; do
  [[ "${!name}" =~ ^[1-9][0-9]*$ ]] || { echo "${name} must be a positive integer" >&2; exit 2; }
 done
-if [[ "${STAGE}" == baseline || "${STAGE}" == static ]]; then
- (( MEMORY_LENGTH == 1 )) || { echo "baseline/static require MEMORY_LENGTH=1" >&2; exit 2; }
-fi
 [[ "${NODE_RANK}" =~ ^[0-9]+$ && -n "${MASTER_ADDR}" ]] || { echo "Multi-node launch requires NODE_RANK and MASTER_ADDR" >&2; exit 2; }
 (( NODE_RANK < NNODES )) || { echo "Invalid node topology" >&2; exit 2; }
 TOTAL_GPUS=$((NNODES*NPROC_PER_NODE))
 (( GLOBAL_BATCH_SIZE % (TOTAL_GPUS*GRAD_ACCUM) == 0 )) || { echo "GBS must be divisible by total GPUs * GA" >&2; exit 2; }
 BATCH_SIZE=$((GLOBAL_BATCH_SIZE/(TOTAL_GPUS*GRAD_ACCUM)))
 # Keep the experiment key even when a human tag is supplied.
-EXPERIMENT_KEY="${STAGE}-L${MEMORY_LENGTH}-ha${ACTION_LENGTH}-hf${FUTURE_HORIZON}-m${EXECUTE_HORIZON}-${TOTAL_GPUS}gpu-gbs${GLOBAL_BATCH_SIZE}-ga${GRAD_ACCUM}-lr${LR}-min${MIN_LR}-wlr${WARMUP_LR}-wu${WARMUP_STEPS}-steps${MAX_STEPS}-s${SEED}-fr${TRAINING_REPEAT}-n${NNODES}x${NPROC_PER_NODE}-w${NUM_WORKERS}-aug${AUGMENT}"
-if [[ "${STAGE}" != baseline ]]; then EXPERIMENT_KEY+="-geo${GEO_LOSS_WEIGHT}"; fi
-if [[ "${STAGE}" == motion2d || "${STAGE}" == motion3d ]]; then EXPERIMENT_KEY+="-m2d${MOTION_2D_LOSS_WEIGHT}"; fi
-if [[ "${STAGE}" == motion3d ]]; then EXPERIMENT_KEY+="-m3d${MOTION_3D_LOSS_WEIGHT}"; fi
+EXPERIMENT_KEY="motion3d-L${MEMORY_LENGTH}-ha${ACTION_LENGTH}-hf${FUTURE_HORIZON}-m${EXECUTE_HORIZON}-${TOTAL_GPUS}gpu-gbs${GLOBAL_BATCH_SIZE}-ga${GRAD_ACCUM}-lr${LR}-min${MIN_LR}-wlr${WARMUP_LR}-wu${WARMUP_STEPS}-steps${MAX_STEPS}-s${SEED}-fr${TRAINING_REPEAT}-n${NNODES}x${NPROC_PER_NODE}-w${NUM_WORKERS}-aug${AUGMENT}"
+EXPERIMENT_KEY+="-geo${GEO_LOSS_WEIGHT}-m2d${MOTION_2D_LOSS_WEIGHT}-m3d${MOTION_3D_LOSS_WEIGHT}"
 EXP_NAME="${EXPERIMENT_KEY}${EXP_NAME:+-${EXP_NAME}}"
 [[ "${EXP_NAME}" != */* && ${#EXP_NAME} -le 255 ]] || { echo "Experiment name must be a single path component of at most 255 characters" >&2; exit 2; }
 OUTPUT_ROOT="${OUTPUT_ROOT:-${RESULTS_ROOT:-${REPO_ROOT}/results}/train/Flow2Act/libero4mix}"
@@ -74,10 +67,13 @@ OUTPUT_DIR="${OUTPUT_DIR:-${OUTPUT_ROOT}/${EXP_NAME}}"
 for argument in "$@"; do
  key="${argument%%=*}"; key="${key#+}"; key="${key#+}"; key="${key#\~}"
  case "${key}" in
+  model.params.model.stage|data.params.train_datasets.stage)
+   echo "Flow2Act training uses a fixed configuration" >&2
+   exit 2 ;;
   trainer.output_dir|trainer.exp_name|hydra.run.dir|hydra.sweep.*|--multirun|-m|\
   trainer.accumulate_grad_batches|trainer.num_nodes|trainer.max_steps|trainer.seed|trainer.scheduler.params.*|\
   data.params.train_datasets.batch_size|data.params.train_datasets.action_length|data.params.train_datasets.augment|\
-  model.params.expected_world_size|model.params.visualization.*|model.params.model.stage|\
+  model.params.expected_world_size|model.params.visualization.*|\
   model.params.model.memory_length|model.params.model.action_shape|model.params.model.future_horizon|\
   model.params.model.execute_horizon|model.params.model.training_repeat|model.params.model.*loss_weight)
    echo "Use the corresponding environment variable for ${key}; Hydra overrides would invalidate the output directory or training settings" >&2
@@ -170,10 +166,10 @@ OPTIMIZER_OVERRIDES=()
 if [[ "${OFFLOAD_OPTIMIZER}" == true ]]; then
  OPTIMIZER_OVERRIDES+=("+trainer.strategy.params.offload_optimizer=true" "trainer.optimizer.type=deepspeed.ops.adam.DeepSpeedCPUAdam")
 elif [[ "${OFFLOAD_OPTIMIZER}" != false ]]; then echo "OFFLOAD_OPTIMIZER must be true or false" >&2; exit 2; fi
-echo "Started $(date -u '+%Y-%m-%d %H:%M:%S UTC'); stage=${STAGE}; memory including current=${MEMORY_LENGTH}; HA=${ACTION_LENGTH}; HF=${FUTURE_HORIZON}; M=${EXECUTE_HORIZON}"
+echo "Started $(date -u '+%Y-%m-%d %H:%M:%S UTC'); Flow2Act; memory including current=${MEMORY_LENGTH}; HA=${ACTION_LENGTH}; HF=${FUTURE_HORIZON}; M=${EXECUTE_HORIZON}"
 echo "GBS=${GLOBAL_BATCH_SIZE}; total_GPUs=${TOTAL_GPUS}; GA=${GRAD_ACCUM}; batch/GPU=${BATCH_SIZE}; flow_repeat=${TRAINING_REPEAT}; steps=${MAX_STEPS}; LR=${LR}"
 echo "pretrained=${PRETRAINED_CHECKPOINT}; data=${DATA_ROOT}; stats=${NORM_STATS}; output=${OUTPUT_DIR}"
-echo "Motion cache is read only by motion stages: ${MOTION_CACHE_ROOT}; baseline does not construct DA3"
+echo "Motion cache=${MOTION_CACHE_ROOT}; teacher=${TEACHER_WEIGHTS_DIR}"
 exec bash "${REPO_ROOT}/xr0/scripts/train_flow2act.sh" \
  "data.params.train_datasets.root=$(hydra_string "${DATA_ROOT}")" "data.params.train_datasets.stats_path=$(hydra_string "${NORM_STATS}")" \
  "data.params.train_datasets.motion_cache_root=$(hydra_string "${MOTION_CACHE_ROOT}")" "data.params.train_datasets.batch_size=${BATCH_SIZE}" \
@@ -183,7 +179,7 @@ exec bash "${REPO_ROOT}/xr0/scripts/train_flow2act.sh" \
  "model.params.teacher_compute_device=${TEACHER_COMPUTE_DEVICE}" "model.params.teacher_cpu_offload=${TEACHER_CPU_OFFLOAD}" "model.params.teacher_mmap_weights=${TEACHER_MMAP_WEIGHTS}" \
  "model.params.max_optimizer_group_elements=${MAX_OPTIMIZER_GROUP_ELEMENTS}" "model.params.expected_world_size=${TOTAL_GPUS}" \
  "model.params.visualization.every_n_steps=0" "model.params.visualization.output_dir=null" \
- "model.params.model.vlm_config_path=$(hydra_string "${VLM_CONFIG_PATH}")" "model.params.model.stage=${STAGE}" \
+ "model.params.model.vlm_config_path=$(hydra_string "${VLM_CONFIG_PATH}")" \
  "model.params.model.action_shape=[${ACTION_LENGTH},32]" "model.params.model.future_horizon=${FUTURE_HORIZON}" \
  "model.params.model.memory_length=${MEMORY_LENGTH}" "model.params.model.execute_horizon=${EXECUTE_HORIZON}" \
  "model.params.model.training_repeat=${TRAINING_REPEAT}" "model.params.model.geo_loss_weight=${GEO_LOSS_WEIGHT}" \

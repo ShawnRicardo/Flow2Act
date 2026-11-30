@@ -53,7 +53,7 @@ Choose an implementation and follow its README:
 | --- | --- | --- |
 | **Flow2Act-OpenPI** | OpenPI π0.5 (JAX) | [Setup, training, and evaluation](Flow2Act-openpi/README.md) |
 | **Flow2Act-XM0** | Xiaomi-Robotics-0 | [Setup, training, and evaluation](Flow2Act-xm0/README.md) |
-| **Flow2Act-GR00T** | Isaac GR00T | Coming soon |
+| **Flow2Act-GR00T** | Isaac GR00T | [Code & instructions](Flow2Act-gr00t/README.md) |
 | **Flow2Act-LingBot** | LingBot-VLA-v2 | Coming soon |
 
 ## Acknowledgements
